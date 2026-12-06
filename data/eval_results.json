@@ -1,0 +1,36 @@
+[
+  {
+    "prompt_version": "v1_zero_shot.yaml",
+    "provider": "gemini",
+    "metrics": {
+      "accuracy": 96.67,
+      "precision": 97.22,
+      "recall": 96.43,
+      "f1_score": 96.61
+    },
+    "avg_latency_ms": 2704.89,
+    "total_errors": 1,
+    "misclassified": [
+      {
+        "id": "TCK-028",
+        "text": "¿Tienen planes especiales o descuentos para instituciones educativas sin fines de lucro?",
+        "expected": "other",
+        "predicted": "billing",
+        "is_ambiguous": true
+      }
+    ]
+  },
+  {
+    "prompt_version": "v2_few_shot.yaml",
+    "provider": "gemini",
+    "metrics": {
+      "accuracy": 100.0,
+      "precision": 100.0,
+      "recall": 100.0,
+      "f1_score": 100.0
+    },
+    "avg_latency_ms": 2368.69,
+    "total_errors": 0,
+    "misclassified": []
+  }
+]
