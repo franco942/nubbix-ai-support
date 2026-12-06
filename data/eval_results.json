@@ -3,12 +3,36 @@
     "prompt_version": "v1_zero_shot.yaml",
     "provider": "gemini",
     "metrics": {
-      "accuracy": 96.67,
-      "precision": 97.22,
-      "recall": 96.43,
-      "f1_score": 96.61
+      "global": {
+        "accuracy": 96.67,
+        "precision": 97.22,
+        "recall": 96.43,
+        "f1_score": 96.61
+      },
+      "per_category": {
+        "billing": {
+          "precision": 88.89,
+          "recall": 100.0,
+          "f1_score": 94.12
+        },
+        "technical": {
+          "precision": 100.0,
+          "recall": 100.0,
+          "f1_score": 100.0
+        },
+        "account": {
+          "precision": 100.0,
+          "recall": 100.0,
+          "f1_score": 100.0
+        },
+        "other": {
+          "precision": 100.0,
+          "recall": 85.71,
+          "f1_score": 92.31
+        }
+      }
     },
-    "avg_latency_ms": 2704.89,
+    "avg_latency_ms": 2239.14,
     "total_errors": 1,
     "misclassified": [
       {
@@ -24,13 +48,45 @@
     "prompt_version": "v2_few_shot.yaml",
     "provider": "gemini",
     "metrics": {
-      "accuracy": 100.0,
-      "precision": 100.0,
-      "recall": 100.0,
-      "f1_score": 100.0
+      "global": {
+        "accuracy": 96.67,
+        "precision": 97.22,
+        "recall": 96.43,
+        "f1_score": 96.61
+      },
+      "per_category": {
+        "billing": {
+          "precision": 88.89,
+          "recall": 100.0,
+          "f1_score": 94.12
+        },
+        "technical": {
+          "precision": 100.0,
+          "recall": 100.0,
+          "f1_score": 100.0
+        },
+        "account": {
+          "precision": 100.0,
+          "recall": 100.0,
+          "f1_score": 100.0
+        },
+        "other": {
+          "precision": 100.0,
+          "recall": 85.71,
+          "f1_score": 92.31
+        }
+      }
     },
-    "avg_latency_ms": 2368.69,
-    "total_errors": 0,
-    "misclassified": []
+    "avg_latency_ms": 1984.88,
+    "total_errors": 1,
+    "misclassified": [
+      {
+        "id": "TCK-024",
+        "text": "¿Qué funcionalidades incluye el plan Enterprise en comparación con el plan Pro?",
+        "expected": "other",
+        "predicted": "billing",
+        "is_ambiguous": false
+      }
+    ]
   }
 ]

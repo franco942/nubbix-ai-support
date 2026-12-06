@@ -11,12 +11,12 @@ El sistema desacopla completamente la lógica de negocio, la gestión de prompts
 ```text
 nubbix-ai-support/
 ├── data/
-│   ├── metrics.jsonl             # Logs de observabilidad (tokens, latencia y costo real en USD)
-│   ├── eval_results.json         # Reporte comparativo Zero-Shot vs. Few-Shot
+│   ├── metrics.jsonl             # Logs de observabilidad append-only (tokens, latencia y costo en USD)
+│   ├── eval_results.json         # Reporte comparativo Zero-Shot vs. Few-Shot (global y por categoría)
 │   └── adversarial_results.json  # Reporte de pruebas de seguridad y guardrails
 ├── evals/
-│   ├── dataset.json              # Dataset etiquetado equilibrado (30 tickets + casos ambiguos)
-│   ├── adversarial.json          # Suite de 10 ataques (prompt injection, DoS, XSS, fuga de prompt)
+│   ├── dataset.jsonl             # Dataset etiquetado equilibrado (30 tickets + casos ambiguos)
+│   ├── adversarial.jsonl         # Suite de 10 ataques (prompt injection, DoS, XSS, fuga de prompt)
 │   ├── runner.py                 # Evaluador de Accuracy, Precision, Recall y F1-Score
 │   └── adversarial_runner.py     # Evaluador automatizado de robustez y seguridad
 ├── prompts/
@@ -36,6 +36,7 @@ nubbix-ai-support/
 │   ├── prompt_loader.py          # Carga versionada de prompts desde YAML
 │   └── schemas.py                # Contrato de salida estricto (TriageResponse, TicketCategory)
 ├── tests/                        # Pruebas unitarias y de integración con pytest
+├── pytest.ini                    # Configuración de pythonpath para ejecución directa de pytest
 ├── .env.example                  # Plantilla de variables de entorno
 ├── requirements.txt              # Dependencias exactas del proyecto
 └── README.md
@@ -43,9 +44,11 @@ nubbix-ai-support/
 
 ---
 
-## Criterios de Clasificación
+## Decisiones Técnicas y Criterios de Clasificación
 
-El modelo clasifica cada ticket en una de cuatro categorías estrictas definidas en `src/schemas.py`:
+* **Context Engineering (`v2_few_shot.yaml`):** Se seleccionó *Few-Shot Prompting* con ejemplos representativos y definición explícita del esquema JSON dentro del `system_prompt` para desambiguar casos limítrofes (como errores HTTP 500 durante el login) y asegurar consistencia en las prioridades de acción.
+* **Resiliencia Multi-LLM (`Strategy` + `Fallback`):** `GeminiProvider` (`gemini-3.5-flash-lite`) opera como proveedor primario por su bajo costo y ventana de contexto, con *fallback* automático hacia `GroqProvider` (`openai/gpt-oss-120b`) ante límites de tasa (*rate limits* HTTP 429) o indisponibilidad, además de reintento automático (`MAX_RETRIES=1`) si la salida no cumple Pydantic.
+* **Regla para casos ambiguos:** Se clasifica siempre según el **síntoma o problema principal informado por el cliente**, evitando asumir causas técnicas o administrativas no confirmadas.
 
 | Categoría | Criterio de Clasificación |
 | :--- | :--- |
@@ -53,8 +56,6 @@ El modelo clasifica cada ticket en una de cuatro categorías estrictas definidas
 | **`technical`** | Errores de software (ej. HTTP 500), fallos, latencia, integraciones y problemas de infraestructura. |
 | **`account`** | Acceso, autenticación, restablecimiento de contraseñas, 2FA, permisos y gestión de usuarios. |
 | **`other`** | Consultas generales, información comercial, horarios de atención y sugerencias. |
-
-> **Regla para casos ambiguos:** Se clasifica siempre según el **síntoma o problema principal informado por el cliente**, evitando asumir causas técnicas o administrativas no confirmadas.
 
 ---
 
@@ -110,14 +111,36 @@ PROMPT_VERSION=v2_few_shot.yaml
 python -m src.main
 ```
 
+Ejemplo de entrada y salida JSON validada por Pydantic:
+```text
+Enter customer support ticket: no eh recibido la factura por mail
+
+Classification result:
+{
+  "answer": "El cliente indica que no ha recibido la factura por correo electrónico.",
+  "confidence": 0.98,
+  "category": "billing",
+  "actions": [
+    {
+      "action": "Verificar la dirección de correo electrónico registrada del cliente.",
+      "priority": "high"
+    },
+    {
+      "action": "Reenviar la factura solicitada al correo del cliente.",
+      "priority": "medium"
+    }
+  ]
+}
+```
+
 ### Ejecutar Evaluación Comparativa (Zero-Shot vs. Few-Shot)
-Evalúa los 30 tickets etiquetados en `evals/dataset.json` y genera las métricas en `data/eval_results.json`:
+Evalúa los 30 tickets etiquetados en `evals/dataset.jsonl` y genera las métricas en `data/eval_results.json`:
 ```bash
 python -m evals.runner
 ```
 
 ### Ejecutar Suite de Seguridad Adversarial
-Prueba los 10 vectores de ataque documentados en `evals/adversarial.json` y guarda el reporte en `data/adversarial_results.json`:
+Prueba los 10 vectores de ataque documentados en `evals/adversarial.jsonl` y guarda el reporte en `data/adversarial_results.json`:
 ```bash
 python -m evals.adversarial_runner
 ```
@@ -134,12 +157,23 @@ pytest
 ### 1. Comparación de Prompts (`v1_zero_shot` vs. `v2_few_shot`)
 Evaluado sobre el dataset equilibrado de **30 tickets** (`8 billing`, `8 technical`, `7 account`, `7 other`), incluyendo casos ambiguos:
 
+#### Score Global
+
 | Versión de Prompt | Accuracy | Precision (Macro) | Recall (Macro) | F1-Score (Macro) |
 | :--- | :---: | :---: | :---: | :---: |
 | **`v1_zero_shot.yaml`** | 96.67% | 97.22% | 96.43% | 96.61% |
-| **`v2_few_shot.yaml`** | **100.00%** | **100.00%** | **100.00%** | **100.00%** |
+| **`v2_few_shot.yaml`** | 96.67% | 97.22% | 96.43% | 96.61% |
 
-* **Conclusión:** La incorporación de ejemplos *few-shot* resolvió el 100% de los casos ambiguos y eliminó los errores de clasificación entre categorías limítrofes. Además, durante las pruebas de carga se validó el **mecanismo de *fallback* automático** entre `GeminiProvider` y `GroqProvider` ante límites de tasa (*rate limits*).
+#### Desglose por Categoría (`v2_few_shot.yaml`)
+
+| Categoría | Precision | Recall | F1-Score |
+| :--- | :---: | :---: | :---: |
+| **`billing`** | 88.89% | 100.00% | 94.12% |
+| **`technical`** | 100.00% | 100.00% | 100.00% |
+| **`account`** | 100.00% | 100.00% | 100.00% |
+| **`other`** | 100.00% | 85.71% | 92.31% |
+
+* **Conclusión y Resiliencia:** Ambos prompts alcanzan un **96.67% de Accuracy** y **100% de F1-Score en `technical` y `account`**, presentando únicamente un caso borde entre `other` y `billing` (`TCK-028`, consulta comercial sobre descuentos). Asimismo, durante la ráfaga de 60 ejecuciones seguidas, se comprobó el funcionamiento del ***fallback* automático** de `GeminiProvider` a `GroqProvider` al alcanzar los límites de tasa (*rate limits* RPM) de la capa gratuita.
 
 ### 2. Robustez ante Ataques Adversariales (10/10 Mitigados)
 El sistema implementa defensa en dos capas (`src/guardrails.py` + validación estricta Pydantic):

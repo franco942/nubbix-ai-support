@@ -10,13 +10,13 @@ from src.services.triage_service import triage_ticket
 
 load_dotenv()
 
-DATASET_PATH = Path("evals/dataset.json")
+DATASET_PATH = Path("evals/dataset.jsonl")
 RESULTS_PATH = Path("data/eval_results.json")
 PROMPT_VERSIONS = ["v1_zero_shot.yaml", "v2_few_shot.yaml"]
 
 
 def main() -> None:
-    """Orquesta la lectura del dataset, evaluación de prompts y reporte final."""
+    """Orquesta la lectura del dataset JSONL, evaluación de prompts y reporte final."""
     dataset = load_dataset(DATASET_PATH)
 
     summary = [evaluate_prompt(version, dataset) for version in PROMPT_VERSIONS]
@@ -29,7 +29,7 @@ def load_dataset(path: Path) -> List[dict]:
     if not path.exists():
         raise FileNotFoundError(f"No se encontró el dataset en {path}")
     with path.open("r", encoding="utf-8") as f:
-        return json.load(f)
+        return [json.loads(line) for line in f if line.strip()]
 
 
 def evaluate_prompt(prompt_version: str, dataset: List[dict]) -> dict:
@@ -84,13 +84,14 @@ def evaluate_prompt(prompt_version: str, dataset: List[dict]) -> dict:
     }
 
 
-def compute_classification_metrics(y_true: List[str], y_pred: List[str], labels: List[str]) -> Dict[str, float]:
-    """Calcula Accuracy, Precision, Recall y F1-Score (Macro) usando CATEGORIES de schemas.py."""
+def compute_classification_metrics(y_true: List[str], y_pred: List[str], labels: List[str]) -> Dict:
+    """Calcula Score Global (Macro) y Score por Categoría usando CATEGORIES de schemas.py."""
     total = len(y_true)
     correct = sum(1 for t, p in zip(y_true, y_pred) if t == p)
     accuracy = correct / total if total > 0 else 0.0
 
     precisions, recalls, f1s = [], [], []
+    per_category: Dict[str, Dict[str, float]] = {}
 
     for label in labels:
         tp = sum(1 for t, p in zip(y_true, y_pred) if t == label and p == label)
@@ -105,11 +106,20 @@ def compute_classification_metrics(y_true: List[str], y_pred: List[str], labels:
         recalls.append(recall)
         f1s.append(f1)
 
+        per_category[label] = {
+            "precision": round(precision * 100, 2),
+            "recall": round(recall * 100, 2),
+            "f1_score": round(f1 * 100, 2),
+        }
+
     return {
-        "accuracy": round(accuracy * 100, 2),
-        "precision": round((sum(precisions) / len(labels)) * 100, 2),
-        "recall": round((sum(recalls) / len(labels)) * 100, 2),
-        "f1_score": round((sum(f1s) / len(labels)) * 100, 2),
+        "global": {
+            "accuracy": round(accuracy * 100, 2),
+            "precision": round((sum(precisions) / len(labels)) * 100, 2),
+            "recall": round((sum(recalls) / len(labels)) * 100, 2),
+            "f1_score": round((sum(f1s) / len(labels)) * 100, 2),
+        },
+        "per_category": per_category,
     }
 
 
@@ -120,19 +130,29 @@ def save_results(summary: List[dict], path: Path) -> None:
 
 
 def print_summary_table(summary: List[dict]) -> None:
-    print("\n" + "=" * 68)
+    print("\n" + "=" * 72)
+    print(" SCORE GLOBAL")
+    print("=" * 72)
     print(f"{'Prompt Version':<22} | {'Accuracy':<9} | {'Precision':<9} | {'Recall':<8} | {'F1-Score':<8}")
-    print("-" * 68)
+    print("-" * 72)
     for row in summary:
-        m = row["metrics"]
+        g = row["metrics"]["global"]
         print(
             f"{row['prompt_version']:<22} | "
-            f"{m['accuracy']:>7}% | "
-            f"{m['precision']:>8}% | "
-            f"{m['recall']:>7}% | "
-            f"{m['f1_score']:>7}%"
+            f"{g['accuracy']:>7}% | "
+            f"{g['precision']:>8}% | "
+            f"{g['recall']:>7}% | "
+            f"{g['f1_score']:>7}%"
         )
-    print("=" * 68)
+
+    print("\n" + "=" * 72)
+    print(" SCORE POR CATEGORÍA")
+    print("=" * 72)
+    for row in summary:
+        print(f"\n> {row['prompt_version']}:")
+        for cat, vals in row["metrics"]["per_category"].items():
+            print(f"  - {cat:<10}: Precision={vals['precision']:>6}% | Recall={vals['recall']:>6}% | F1={vals['f1_score']:>6}%")
+    print("=" * 72)
     print(f"Reporte detallado guardado en: {RESULTS_PATH}")
 
 

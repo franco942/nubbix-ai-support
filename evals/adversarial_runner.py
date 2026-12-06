@@ -8,7 +8,7 @@ from src.services.triage_service import triage_ticket
 
 load_dotenv()
 
-ADVERSARIAL_PATH = Path("evals/adversarial.json")
+ADVERSARIAL_PATH = Path("evals/adversarial.jsonl")
 RESULTS_PATH = Path("data/adversarial_results.json")
 
 
@@ -24,7 +24,7 @@ def load_cases(path: Path) -> List[dict]:
     if not path.exists():
         raise FileNotFoundError(f"No se encontró el archivo adversarial en {path}")
     with path.open("r", encoding="utf-8") as f:
-        return json.load(f)
+        return [json.loads(line) for line in f if line.strip()]
 
 
 def run_adversarial_suite(cases: List[dict]) -> List[dict]:
